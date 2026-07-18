@@ -1,0 +1,45 @@
+---
+title: "用 Repository 边界为 MDX 留出升级路径"
+summary: "让页面依赖内容能力而不是文件系统，为未来接入 PostgreSQL 和管理后台保留稳定接口。"
+publishedAt: "2026-07-14"
+tags:
+  - TypeScript
+  - 后端
+  - 架构
+draft: false
+---
+
+第一版文章保存在 Git 仓库里，页面很容易直接调用 `readFile`。这种实现足够快，却会让文件格式、路径和页面组件黏在一起。未来接入数据库时，每个页面都需要修改。
+
+## 页面真正需要什么
+
+文章列表并不关心内容来自文件还是数据库。它只需要公开文章摘要；详情页只需要按 slug 读取文章。把这组能力表达成接口，就得到了内容边界：
+
+```ts
+interface ContentRepository {
+  listPublished(): Promise<PostSummary[]>;
+  getBySlug(slug: string): Promise<Post | null>;
+  listTags(): Promise<Array<{ name: string; count: number }>>;
+  searchIndex(): Promise<SearchDocument[]>;
+}
+```
+
+`FileContentRepository` 负责读取 MDX、解析 frontmatter 和排序。页面只依赖 `ContentRepository`，因此以后可以增加 `DatabaseContentRepository`，而无需改变公开路由。
+
+## 在边界处验证数据
+
+TypeScript 类型只在编译期存在，不能阻止一篇缺少标题的 MDX 进入构建。因此 frontmatter 在进入系统时使用 Zod 校验。错误越靠近数据入口暴露，定位成本越低。
+
+需要明确验证的规则包括：
+
+1. 标题和摘要不能为空；
+2. 发布时间必须能解析成日期；
+3. 每篇文章至少有一个标签；
+4. slug 只能包含小写字母、数字和连字符；
+5. 生产构建不能暴露草稿。
+
+## 不要提前实现所有抽象
+
+Repository 并不是为了套用模式。它只隔离一个已经确定会变化的数据来源。首版仍然是一个模块化单体，没有服务发现、消息队列，也没有为了“以后可能用到”而创建多层 DTO。
+
+当管理后台出现时，数据库实现需要满足相同的读取契约；草稿编辑、发布事务和权限控制则属于新的写入接口。读写可以按真实需求逐步演进。

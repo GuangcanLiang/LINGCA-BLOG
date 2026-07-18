@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: blog-config
+  namespace: blog
+data:
+  APP_VERSION: CHANGE_ME
+  NEXT_PUBLIC_SITE_URL: https://blog.example.com

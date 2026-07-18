@@ -1,0 +1,50 @@
+services:
+  blog:
+    image: ${IMAGE:-cs-notes-blog:local}
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-development}
+    environment:
+      APP_VERSION: ${APP_VERSION:-development}
+      NEXT_PUBLIC_SITE_URL: https://${DOMAIN:-localhost}
+    restart: unless-stopped
+    init: true
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health/ready"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks: [web]
+
+  caddy:
+    image: caddy:2.10-alpine
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    depends_on:
+      blog:
+        condition: service_healthy
+    networks: [web]
+
+networks:
+  web:
+
+volumes:
+  caddy_data:
+  caddy_config:
